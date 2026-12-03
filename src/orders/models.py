@@ -44,6 +44,7 @@ class Order(CommonFieldMixin, table=True):
     )
     note: Optional[str] = Field(default=None, max_length=1000)
     coupon_code: Optional[str] = Field(default=None, max_length=50)
+    stripe_payment_intent_id: Optional[str] = Field(default=None, index=True, max_length=255)
 
     user: Optional["User"] = Relationship(back_populates="orders")
     items: List["OrderItem"] = Relationship(
