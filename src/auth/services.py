@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
+import secrets
 from typing import Optional
+import httpx
 import jwt
 from pwdlib import PasswordHash
 from sqlmodel import select
@@ -163,3 +165,57 @@ async def refresh_user_tokens(
     new_access = create_access_token(user.public_id, role_str)
     new_refresh = create_refresh_token(user.public_id)
     return new_access, new_refresh
+
+
+async def verify_google_id_token(id_token: str) -> dict:
+    """Verify a Google OAuth2 ID token via Google's tokeninfo endpoint."""
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": id_token},
+        )
+    if resp.status_code != 200:
+        raise http_401("Invalid Google ID token", code="INVALID_GOOGLE_TOKEN")
+
+    claims = resp.json()
+    email = claims.get("email")
+    google_sub = claims.get("sub")
+    if not email or not google_sub:
+        raise http_401("Google token missing email or subject", code="INVALID_GOOGLE_TOKEN")
+    return claims
+
+
+async def authenticate_google_user(session: AsyncSession, id_token: str) -> User:
+    claims = await verify_google_id_token(id_token)
+    email = str(claims["email"]).lower()
+    google_sub = str(claims["sub"])
+    name = claims.get("name") or email.split("@")[0]
+    avatar_url = claims.get("picture")
+
+    stmt = select(User).where(User.google_id == google_sub)
+    user = (await session.execute(stmt)).scalar_one_or_none()
+    if not user:
+        user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
+        if user:
+            user.google_id = google_sub
+            if avatar_url and not user.avatar_url:
+                user.avatar_url = avatar_url
+            session.add(user)
+            await session.commit()
+            await session.refresh(user)
+
+    if not user:
+        user = await create_instance(
+            session,
+            User,
+            name=name,
+            email=email,
+            password_hash=hash_password(secrets.token_urlsafe(32)),
+            role=UserRole.CUSTOMER,
+            google_id=google_sub,
+            avatar_url=avatar_url,
+        )
+
+    if not user.is_active:
+        raise http_401("Account is deactivated", code="ACCOUNT_DEACTIVATED")
+    return user
