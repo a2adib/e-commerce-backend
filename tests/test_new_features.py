@@ -206,3 +206,82 @@ async def test_media_upload_requires_admin(client: AsyncClient, admin_auth, cust
     assert admin_res.status_code == 201
     assert "/uploads/media/" in admin_res.json()["data"]["url"]
 
+
+@pytest.mark.asyncio
+async def test_google_login_and_stripe_and_email(client: AsyncClient, admin_auth, monkeypatch):
+    from src.auth import services as auth_services
+    from src.orders import tasks as order_tasks
+
+    async def fake_verify(id_token: str):
+        assert id_token == "valid-google-id-token"
+        return {
+            "sub": "google-uid-123",
+            "email": "googleuser@example.com",
+            "name": "Google Shopper",
+            "picture": "https://example.com/avatar.png",
+        }
+
+    monkeypatch.setattr(auth_services, "verify_google_id_token", fake_verify)
+
+    # 1. Google login creates customer & issues JWT
+    g_res = await client.post("/auth/google", json={"id_token": "valid-google-id-token"})
+    assert g_res.status_code == 200
+    token = g_res.json()["data"]["access_token"]
+    g_headers = {"Authorization": f"Bearer {token}"}
+
+    me_res = await client.get("/auth/me", headers=g_headers)
+    assert me_res.status_code == 200
+    assert me_res.json()["data"]["email"] == "googleuser@example.com"
+
+    # 2. Stripe session returns clear 400 when not configured
+    _, admin_headers = admin_auth
+    cat_pid = (await client.post("/admin/categories", json={"name": "Shoes"}, headers=admin_headers)).json()["data"]["public_id"]
+    prod_pid = (
+        await client.post(
+            "/admin/products",
+            json={
+                "name": "Sneakers",
+                "price": 80.0,
+                "stock_qty": 5,
+                "category_public_id": cat_pid,
+            },
+            headers=admin_headers,
+        )
+    ).json()["data"]["public_id"]
+
+    await client.post("/cart/items", json={"product_public_id": prod_pid, "quantity": 1}, headers=g_headers)
+    order_res = await client.post(
+        "/checkout",
+        json={
+            "address": {
+                "full_name": "Google Shopper",
+                "phone": "01711112222",
+                "address_line": "Road 1",
+                "city": "Dhaka",
+                "district": "Dhaka",
+            },
+            "payment_method": "stripe",
+        },
+        headers=g_headers,
+    )
+    assert order_res.status_code == 201
+    order_pid = order_res.json()["data"]["public_id"]
+
+    stripe_res = await client.post(f"/orders/me/{order_pid}/stripe-session", headers=g_headers)
+    assert stripe_res.status_code == 400
+    assert stripe_res.json()["code"] == "STRIPE_NOT_CONFIGURED"
+
+    # 3. Email task falls back to logging cleanly when SMTP is unconfigured, and sends via SMTP when configured
+    log_result = order_tasks.send_order_confirmation_email("ORD-1", "googleuser@example.com", 130.0)
+    assert log_result["status"] == "logged"
+
+    sent_calls = []
+    monkeypatch.setattr(order_tasks.settings, "SMTP_HOST", "smtp.example.com")
+    monkeypatch.setattr(order_tasks.settings, "SMTP_FROM_EMAIL", "noreply@example.com")
+    monkeypatch.setattr(order_tasks, "_send_smtp_email", lambda to, sub, body: sent_calls.append((to, sub, body)))
+
+    smtp_result = order_tasks.send_order_confirmation_email("ORD-2", "googleuser@example.com", 130.0)
+    assert smtp_result["status"] == "sent"
+    assert len(sent_calls) == 1
+
+
