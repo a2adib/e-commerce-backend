@@ -42,6 +42,15 @@ class Settings(BaseSettings):
     # Storage settings
     STORAGE_DIR: str = "uploads"
     BASE_URL: str = "http://localhost:8000"
+    FRONTEND_URL: str = "http://localhost:3000"
+
+    # SMTP Email settings (optional)
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM_EMAIL: str | None = None
+    SMTP_USE_TLS: bool = True
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
