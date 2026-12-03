@@ -10,6 +10,7 @@ from src.auth.schemas import (
     LoginRequest,
     TokenResponse,
     RefreshRequest,
+    GoogleAuthRequest,
     AdminCreateRequest,
     UserResponse,
 )
@@ -17,6 +18,7 @@ from src.auth.services import (
     register_customer,
     create_admin,
     authenticate_user,
+    authenticate_google_user,
     create_access_token,
     create_refresh_token,
     refresh_user_tokens,
@@ -74,6 +76,25 @@ async def login(
     refresh = create_refresh_token(user.public_id)
     return StandardResponse(
         message="Login successful",
+        data=TokenResponse(access_token=access, refresh_token=refresh),
+    )
+
+
+@router.post(
+    "/google",
+    response_model=StandardResponse[TokenResponse],
+    dependencies=[Depends(auth_rate_limiter)],
+)
+async def google_login(
+    data: GoogleAuthRequest,
+    session: AsyncSession = Depends(get_session),
+) -> StandardResponse[TokenResponse]:
+    user = await authenticate_google_user(session, data.id_token)
+    role_str = user.role.value if hasattr(user.role, "value") else str(user.role)
+    access = create_access_token(user.public_id, role_str)
+    refresh = create_refresh_token(user.public_id)
+    return StandardResponse(
+        message="Google login successful",
         data=TokenResponse(access_token=access, refresh_token=refresh),
     )
 
