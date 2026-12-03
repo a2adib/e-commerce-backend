@@ -20,6 +20,8 @@ class StoreSettingsService:
         settings = await StoreSettingsService.get_settings(session)
         settings.brand_name = data.brand_name
         settings.logo_url = data.logo_url
+        if data.delivery_charge is not None:
+            settings.delivery_charge = data.delivery_charge
         
         session.add(settings)
         await session.commit()
