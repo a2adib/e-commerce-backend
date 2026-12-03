@@ -4,18 +4,25 @@ from fastapi import APIRouter, Depends, UploadFile, File, Query
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.database import get_session
+from src.common.exceptions import http_400
 from src.common.response import StandardResponse
 from src.common.filters import PaginationParams
-from src.auth.dependencies import get_optional_current_user
+from src.auth.dependencies import require_admin
 from src.auth.models import User
 from src.media.schemas import MediaUploadResponse
 from src.media.services import (
     upload_media_service,
-    reuse_media_service,
     list_media_gallery_service,
 )
 
-router = APIRouter(prefix="/media", tags=["Media"])
+MAX_MEDIA_BYTES = 5 * 1024 * 1024  # 5 MB
+ALLOWED_IMAGE_PREFIX = "image/"
+
+router = APIRouter(
+    prefix="/media",
+    tags=["Media"],
+    dependencies=[Depends(require_admin)],
+)
 
 
 @router.post(
@@ -26,14 +33,20 @@ router = APIRouter(prefix="/media", tags=["Media"])
 async def upload_media(
     file: UploadFile = File(...),
     session: AsyncSession = Depends(get_session),
-    current_user: Optional[User] = Depends(get_optional_current_user),
+    current_user: User = Depends(require_admin),
 ) -> StandardResponse[MediaUploadResponse]:
-    contents = await file.read()
     mime_type = file.content_type or "application/octet-stream"
+    if not mime_type.startswith(ALLOWED_IMAGE_PREFIX):
+        raise http_400("Only image uploads are allowed", code="INVALID_FILE_TYPE")
 
-    user_id = current_user.id if current_user else None
+    contents = await file.read()
+    if not contents:
+        raise http_400("Uploaded file is empty", code="EMPTY_FILE")
+    if len(contents) > MAX_MEDIA_BYTES:
+        raise http_400("File exceeds maximum 5MB upload limit", code="FILE_TOO_LARGE")
+
     asset = await upload_media_service(
-        session, file.filename or "untitled", contents, mime_type, user_id
+        session, file.filename or "untitled.jpg", contents, mime_type, current_user.id
     )
     return StandardResponse(
         message="File uploaded successfully",
@@ -43,7 +56,7 @@ async def upload_media(
             url=asset.url,
             mime_type=asset.mime_type,
             size_bytes=asset.size_bytes,
-            uploaded_by=asset.uploader.public_id if asset.uploader else None,
+            uploaded_by=current_user.public_id,
         ),
     )
 
