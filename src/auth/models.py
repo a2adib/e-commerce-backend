@@ -30,6 +30,7 @@ class User(CommonFieldMixin, table=True):
         sa_column=Column(sa.Enum(UserRole, native_enum=False), nullable=False, default=UserRole.CUSTOMER),
     )
     avatar_url: Optional[str] = Field(default=None, max_length=512)
+    google_id: Optional[str] = Field(default=None, unique=True, index=True, max_length=255)
 
     orders: list["Order"] = Relationship(back_populates="user")
     cart: Optional["Cart"] = Relationship(back_populates="user")
