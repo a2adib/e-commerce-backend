@@ -1,4 +1,5 @@
 import mimetypes
+import os
 from typing import Optional
 
 import httpx
@@ -8,6 +9,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from src.config import settings
 from src.common.exceptions import http_400
 from src.common.queries import create_instance, paginate_query
+from src.common.utils import generate_public_id
 from src.media.models import MediaAsset
 
 
@@ -15,7 +17,8 @@ async def upload_to_vercel_blob(
     filename: str, data: bytes, content_type: Optional[str] = None
 ) -> str:
     if not content_type:
-        content_type, _ = mimetypes.guess_type(filename) or "application/octet-stream"
+        guessed, _ = mimetypes.guess_type(filename)
+        content_type = guessed or "application/octet-stream"
 
     headers = {
         "Authorization": f"Bearer {settings.VERCEL_BLOB_TOKEN}",
@@ -37,6 +40,17 @@ async def upload_to_vercel_blob(
     return body.get("url") or body.get("blobUrl") or ""
 
 
+async def upload_to_local_storage(filename: str, data: bytes) -> str:
+    target_dir = os.path.join(settings.STORAGE_DIR, "media")
+    os.makedirs(target_dir, exist_ok=True)
+    ext = os.path.splitext(filename or "")[1] or ".jpg"
+    unique_name = f"{generate_public_id(12)}{ext}"
+    filepath = os.path.join(target_dir, unique_name)
+    with open(filepath, "wb") as out_file:
+        out_file.write(data)
+    return f"{settings.BASE_URL}/uploads/media/{unique_name}"
+
+
 async def upload_media_service(
     session: AsyncSession,
     filename: str,
@@ -44,7 +58,10 @@ async def upload_media_service(
     mime_type: str,
     user_id: Optional[int] = None,
 ) -> MediaAsset:
-    url = await upload_to_vercel_blob(filename, file_bytes, mime_type)
+    if settings.VERCEL_BLOB_TOKEN:
+        url = await upload_to_vercel_blob(filename, file_bytes, mime_type)
+    else:
+        url = await upload_to_local_storage(filename, file_bytes)
 
     asset = await create_instance(
         session,
