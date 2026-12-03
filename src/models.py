@@ -14,6 +14,7 @@ from src.home.models import HomePage
 from src.settings.models import StoreSettings
 from src.coupons.models import Coupon
 from src.reviews.models import Review
+from src.media.models import MediaAsset
 
 __all__ = [
     "TimestampMixin",
@@ -34,4 +35,5 @@ __all__ = [
     "StoreSettings",
     "Coupon",
     "Review",
+    "MediaAsset",
 ]
