@@ -1,7 +1,16 @@
-from typing import List, Optional
+from typing import List, Optional, Any
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from src.orders.enums import OrderStatus, PaymentMethod, PaymentStatus
+
+
+def _normalize_payment_method(value: Any) -> Any:
+    if isinstance(value, str):
+        cleaned = value.strip().lower()
+        for member in PaymentMethod:
+            if member.value.lower() == cleaned:
+                return member
+    return value
 
 
 class ShippingAddressSnapshot(BaseModel):
@@ -21,6 +30,11 @@ class CheckoutRequest(BaseModel):
     payment_method: PaymentMethod = PaymentMethod.COD
     coupon_code: Optional[str] = None
 
+    @field_validator("payment_method", mode="before")
+    @classmethod
+    def validate_payment_method(cls, v: Any) -> Any:
+        return _normalize_payment_method(v)
+
 
 class OrderItemInput(BaseModel):
     product_public_id: str
@@ -36,6 +50,11 @@ class AdminOrderCreate(BaseModel):
     note: Optional[str] = None
     payment_method: PaymentMethod = PaymentMethod.COD
     payment_status: PaymentStatus = PaymentStatus.PENDING
+
+    @field_validator("payment_method", mode="before")
+    @classmethod
+    def validate_payment_method(cls, v: Any) -> Any:
+        return _normalize_payment_method(v)
 
 
 class AdminOrderUpdate(BaseModel):
