@@ -18,6 +18,8 @@ from src.orders.schemas import (
     OrderResponse,
     OrderItemResponse,
     OrderStatusHistoryResponse,
+    StripeCheckoutSessionRequest,
+    StripeCheckoutSessionResponse,
 )
 from src.orders.services import (
     checkout_service,
@@ -29,6 +31,7 @@ from src.orders.services import (
     list_customer_orders_service,
     get_order_by_public_id,
     track_order_service,
+    create_stripe_checkout_session_service,
 )
 
 # Storefront / Customer Router
@@ -151,6 +154,30 @@ async def cancel_my_order(
     return StandardResponse(
         message="Order cancelled successfully and stock restored",
         data=_to_order_response(order),
+    )
+
+
+@customer_router.post(
+    "/orders/me/{public_id}/stripe-session",
+    response_model=StandardResponse[StripeCheckoutSessionResponse],
+)
+async def create_stripe_session(
+    public_id: str,
+    data: Optional[StripeCheckoutSessionRequest] = None,
+    current_user: User = Depends(require_customer),
+    session: AsyncSession = Depends(get_session),
+) -> StandardResponse[StripeCheckoutSessionResponse]:
+    payload = data or StripeCheckoutSessionRequest()
+    result = await create_stripe_checkout_session_service(
+        session,
+        current_user,
+        public_id,
+        success_url=payload.success_url,
+        cancel_url=payload.cancel_url,
+    )
+    return StandardResponse(
+        message="Stripe checkout session created",
+        data=StripeCheckoutSessionResponse(**result),
     )
 
 
