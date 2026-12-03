@@ -24,11 +24,16 @@ async def test_store_settings(client: AsyncClient, admin_auth, customer_auth):
     # 3. Admin can update store settings
     res_admin = await client.put(
         "/settings",
-        json={"brand_name": "STREETWEAR CO", "logo_url": "https://example.com/logo.png"},
+        json={
+            "brand_name": "STREETWEAR CO",
+            "logo_url": "https://example.com/logo.png",
+            "delivery_charge": 75.0,
+        },
         headers=admin_headers,
     )
     assert res_admin.status_code == 200
     assert res_admin.json()["data"]["brand_name"] == "STREETWEAR CO"
+    assert res_admin.json()["data"]["delivery_charge"] == 75.0
 
 
 @pytest.mark.asyncio
@@ -101,6 +106,7 @@ async def test_coupons_and_checkout_discount(client: AsyncClient, admin_auth, cu
                 "city": "Metropolis",
                 "district": "Central",
             },
+            "payment_method": "cod",
             "coupon_code": "SAVE20",
         },
         headers=customer_headers,
@@ -174,3 +180,29 @@ async def test_product_reviews(client: AsyncClient, admin_auth, customer_auth):
     assert summary["avg_rating"] == 5.0
     assert len(summary["reviews"]) == 1
     assert summary["reviews"][0]["title"] == "Incredible Quality!"
+
+
+@pytest.mark.asyncio
+async def test_media_upload_requires_admin(client: AsyncClient, admin_auth, customer_auth, tmp_path, monkeypatch):
+    from src.config import settings
+    monkeypatch.setattr(settings, "STORAGE_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "VERCEL_BLOB_TOKEN", None)
+
+    _, admin_headers = admin_auth
+    _, customer_headers = customer_auth
+
+    files = {"file": ("test.png", b"\x89PNG\r\n\x1a\nfake", "image/png")}
+
+    # Anonymous rejected
+    anon_res = await client.post("/media/upload", files=files)
+    assert anon_res.status_code in (401, 403)
+
+    # Customer rejected
+    cust_res = await client.post("/media/upload", files=files, headers=customer_headers)
+    assert cust_res.status_code == 403
+
+    # Admin succeeds
+    admin_res = await client.post("/media/upload", files=files, headers=admin_headers)
+    assert admin_res.status_code == 201
+    assert "/uploads/media/" in admin_res.json()["data"]["url"]
+
