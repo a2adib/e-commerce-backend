@@ -32,6 +32,10 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
+class GoogleAuthRequest(BaseModel):
+    id_token: str
+
+
 class AdminCreateRequest(BaseModel):
     name: str
     email: EmailStr
