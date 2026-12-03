@@ -77,7 +77,7 @@ install:
 # ── Frontend Shortcuts (from Backend) ─────────────────────────────────────────
 # Start Admin Panel frontend
 admin *args:
-  just -f ../e-commerce-admin-site/justfile -d ../e-commerce-admin-site dev {{args}}
+  just -f ../e-commerce-customer-site/justfile -d ../e-commerce-customer-site dev-admin {{args}}
 
 # Start Customer Storefront
 customer *args:
