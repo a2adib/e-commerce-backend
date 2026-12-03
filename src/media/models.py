@@ -20,7 +20,7 @@ class MediaAsset(CommonFieldMixin, table=True):
         default=None, foreign_key="users.id", nullable=True
     )
 
-    uploader: Optional["User"] = Relationship(back_populates="uploads")
+    uploader: Optional["User"] = Relationship()
 
     def __init__(self, **data):
         if "public_id" not in data:
