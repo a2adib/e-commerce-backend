@@ -23,6 +23,7 @@ from src.settings.routes import router as settings_router
 from src.coupons.routes import public_router as coupons_public_router, admin_router as coupons_admin_router
 from src.reviews.routes import router as reviews_router, admin_router as reviews_admin_router
 from src.webhooks.routes import router as webhooks_router
+from src.media.routes import router as media_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -82,6 +83,7 @@ app.include_router(coupons_admin_router)
 app.include_router(reviews_router)
 app.include_router(reviews_admin_router)
 app.include_router(webhooks_router)
+app.include_router(media_router)
 
 
 @app.get("/health", tags=["health"])
