@@ -567,3 +567,69 @@ async def track_order_service(
 
     return order
 
+
+async def create_stripe_checkout_session_service(
+    session: AsyncSession,
+    user: User,
+    order_public_id: str,
+    success_url: Optional[str] = None,
+    cancel_url: Optional[str] = None,
+) -> dict:
+    from src.config import settings
+
+    try:
+        import stripe
+    except ImportError:
+        stripe = None
+
+    if stripe is None or not settings.STRIPE_SECRET_KEY:
+        raise http_400(
+            "Stripe online payment is not configured on this server",
+            code="STRIPE_NOT_CONFIGURED",
+        )
+
+    order = await get_order_by_public_id(session, order_public_id)
+    if order.user_id != user.id:
+        raise http_404("Order not found", code="ORDER_NOT_FOUND")
+    if order.payment_status == PaymentStatus.PAID:
+        raise http_400("Order is already paid", code="ORDER_ALREADY_PAID")
+
+    stripe.api_key = settings.STRIPE_SECRET_KEY
+    resolved_success = (
+        success_url
+        or f"{settings.FRONTEND_URL}/checkout/success/{order.order_number}?session_id={{CHECKOUT_SESSION_ID}}"
+    )
+    resolved_cancel = cancel_url or f"{settings.FRONTEND_URL}/account/orders/{order.public_id}"
+
+    checkout_session = stripe.checkout.Session.create(
+        mode="payment",
+        payment_method_types=["card"],
+        customer_email=user.email,
+        line_items=[
+            {
+                "price_data": {
+                    "currency": "usd",
+                    "product_data": {"name": f"Order {order.order_number}"},
+                    "unit_amount": int(round(order.total * 100)),
+                },
+                "quantity": 1,
+            }
+        ],
+        metadata={"order_public_id": order.public_id, "order_number": order.order_number},
+        success_url=resolved_success,
+        cancel_url=resolved_cancel,
+    )
+
+    payment_ref = getattr(checkout_session, "payment_intent", None) or checkout_session.id
+    order.stripe_payment_intent_id = str(payment_ref)
+    order.payment_method = PaymentMethod.STRIPE
+    session.add(order)
+    await session.commit()
+
+    return {
+        "order_public_id": order.public_id,
+        "order_number": order.order_number,
+        "session_id": str(checkout_session.id),
+        "checkout_url": str(checkout_session.url),
+    }
+
