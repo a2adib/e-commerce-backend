@@ -121,6 +121,18 @@ class OrderResponse(BaseModel):
     created_at: datetime
 
 
+class StripeCheckoutSessionRequest(BaseModel):
+    success_url: Optional[str] = None
+    cancel_url: Optional[str] = None
+
+
+class StripeCheckoutSessionResponse(BaseModel):
+    order_public_id: str
+    order_number: str
+    session_id: str
+    checkout_url: str
+
+
 class OrderSummaryItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
