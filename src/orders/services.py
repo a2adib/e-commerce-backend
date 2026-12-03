@@ -161,7 +161,9 @@ async def checkout_service(
             }
         )
 
-    delivery_charge = 50.0  # standard shipping
+    from src.settings.services import StoreSettingsService
+    store_settings = await StoreSettingsService.get_settings(session)
+    delivery_charge = float(store_settings.delivery_charge)
     discount = 0.0
     applied_coupon_code = None
 
