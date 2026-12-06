@@ -285,3 +285,14 @@ async def test_google_login_and_stripe_and_email(client: AsyncClient, admin_auth
     assert len(sent_calls) == 1
 
 
+def test_normalize_aiven_database_url():
+    from src.database import normalize_database_url
+
+    url, connect_args = normalize_database_url(
+        "postgres://avnadmin:pass@pg-demo.aivencloud.com:12345/defaultdb?sslmode=require"
+    )
+    assert url == "postgresql+asyncpg://avnadmin:pass@pg-demo.aivencloud.com:12345/defaultdb"
+    assert connect_args == {"ssl": "require"}
+
+
+
