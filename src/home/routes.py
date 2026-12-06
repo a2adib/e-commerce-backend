@@ -4,6 +4,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from src.database import get_session
 from src.common.response import StandardResponse
 from src.auth.dependencies import require_admin
+from src.home.models import HomePage
 from src.home.schemas import HomePageUpdate, HomePageResponse
 from src.home.services import (
     get_published_home_page_service,
