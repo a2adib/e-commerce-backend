@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "E-Commerce API"
     DEBUG: bool = False
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/ecommerce"
+    DB_SSL_CA_CERT: str | None = None
     SECRET_KEY: str = "super-secret-jwt-key-replace-in-production-1234567890"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
