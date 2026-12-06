@@ -12,6 +12,7 @@ from alembic import context
 from sqlmodel import SQLModel
 
 from src.config import settings
+from src.database import normalize_database_url
 
 # Import all models so SQLModel.metadata is populated
 from src.common.mixins import TimestampMixin, IDMixin, CommonFieldMixin
@@ -57,12 +58,14 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
+    db_url, connect_args = normalize_database_url(settings.DATABASE_URL, settings.DB_SSL_CA_CERT)
     configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = settings.DATABASE_URL
+    configuration["sqlalchemy.url"] = db_url
     connectable = async_engine_from_config(
         configuration,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=connect_args,
     )
 
     async with connectable.connect() as connection:
