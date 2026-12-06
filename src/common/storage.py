@@ -21,9 +21,7 @@ class LocalStorageService(StorageService):
         target_dir = os.path.join(self.base_dir, folder)
         os.makedirs(target_dir, exist_ok=True)
 
-        ext = os.path.splitext(file.filename or "")[1]
-        if not ext:
-            ext = ".jpg"
+        ext = os.path.splitext(file.filename or "")[1] or ".jpg"
         filename = f"{generate_public_id(12)}{ext}"
         filepath = os.path.join(target_dir, filename)
 
@@ -34,5 +32,17 @@ class LocalStorageService(StorageService):
         return f"{self.base_url}/uploads/{folder}/{filename}"
 
 
+class VercelBlobStorageService(StorageService):
+    async def upload_file(self, file: UploadFile, folder: str = "products") -> str:
+        from src.media.services import upload_to_vercel_blob
+
+        ext = os.path.splitext(file.filename or "")[1] or ".jpg"
+        blob_name = f"{folder}/{generate_public_id(12)}{ext}"
+        content = await file.read()
+        return await upload_to_vercel_blob(blob_name, content, file.content_type)
+
+
 def get_storage_service() -> StorageService:
+    if settings.VERCEL_BLOB_TOKEN:
+        return VercelBlobStorageService()
     return LocalStorageService()
